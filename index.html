@@ -236,6 +236,7 @@ eBGP vs iBGP:
       const [quizMode, setQuizMode] = useState(false);
       const [revealed, setRevealed] = useState({});
       const [zoomImg, setZoomImg] = useState(null);
+      const [toast, setToast] = useState(null); // { type: 'loading'|'ok'|'err', text: '' }
 
       const [showSettings, setShowSettings] = useState(false);
       const [showAddCat, setShowAddCat] = useState(false);
@@ -248,14 +249,18 @@ eBGP vs iBGP:
       const [theoryForm, setTheoryForm] = useState({ title: '', content: '', categoryId: activeCat });
       const [cardForm, setCardForm] = useState({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
       const [aiLoading, setAiLoading] = useState(false);
-      const [aiStatus, setAiStatus] = useState('');
 
       useEffect(() => { localStorage.setItem('nsh_cats', JSON.stringify(categories)); }, [categories]);
       useEffect(() => { localStorage.setItem('nsh_theory', JSON.stringify(theory)); }, [theory]);
       useEffect(() => { localStorage.setItem('nsh_cards', JSON.stringify(cards)); }, [cards]);
       useEffect(() => { localStorage.setItem('nsh_apikey', apiKey); }, [apiKey]);
 
-      // Global Ctrl+V paste for screenshots
+      const showToastMsg = (type, text, autoHideMs = 0) => {
+        setToast({ type, text });
+        if (autoHideMs) setTimeout(() => setToast(prev => prev?.text === text ? null : prev), autoHideMs);
+      };
+
+      // Global Ctrl+V -> FULL AUTO analyze & save
       useEffect(() => {
         const handlePaste = async (e) => {
           const items = e.clipboardData?.items;
@@ -264,9 +269,13 @@ eBGP vs iBGP:
             if (item.type.startsWith('image/')) {
               const file = item.getAsFile();
               const compressed = await compressImage(file);
-              setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: compressed });
-              setShowAddCard(true);
-              if (apiKey) analyzeScreenshotWithAI(compressed);
+              if (!apiKey) {
+                setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: compressed });
+                setShowAddCard(true);
+                showToastMsg('err', 'Укажи API-ключ в ⚙️ для автозаполнения', 4000);
+              } else {
+                autoProcessScreenshot(compressed);
+              }
               break;
             }
           }
@@ -275,13 +284,9 @@ eBGP vs iBGP:
         return () => window.removeEventListener('paste', handlePaste);
       }, [activeCat, apiKey, categories]);
 
-      async function analyzeScreenshotWithAI(base64DataUrl) {
-        if (!apiKey) {
-          setAiStatus('Укажи Gemini API ключ в Настройках (⚙️), чтобы ИИ сам разбирал скриншоты.');
-          return;
-        }
+      async function autoProcessScreenshot(base64DataUrl) {
         setAiLoading(true);
-        setAiStatus('ИИ анализирует скриншот, подбирает название и раздел...');
+        showToastMsg('loading', '⏳ ИИ разбирает скриншот, подбирает название и раздел...');
         try {
           const base64 = base64DataUrl.split(',')[1];
           const catList = categories.map(c => `"${c.id}" (${c.name})`).join(', ');
@@ -311,12 +316,13 @@ eBGP vs iBGP:
           const parsed = JSON.parse(text);
 
           let targetCatId = activeCat;
-          let statusMsg = 'Готово! Проверь и нажми «Сохранить».';
+          let targetCatName = categories.find(c => c.id === activeCat)?.name || '';
 
           if (parsed.categoryId === 'NEW' && parsed.newCategoryName?.trim()) {
             const existing = categories.find(c => c.name.toLowerCase() === parsed.newCategoryName.trim().toLowerCase());
             if (existing) {
               targetCatId = existing.id;
+              targetCatName = existing.name;
             } else {
               const newId = 'cat_' + Date.now();
               const newCat = {
@@ -327,25 +333,36 @@ eBGP vs iBGP:
               };
               setCategories(prev => [...prev, newCat]);
               targetCatId = newId;
-              statusMsg = `Создан новый раздел «${newCat.icon} ${newCat.name}»! Проверь и нажми «Сохранить».`;
+              targetCatName = `${newCat.icon} ${newCat.name}`;
             }
-          } else if (categories.some(c => c.id === parsed.categoryId)) {
-            targetCatId = parsed.categoryId;
+          } else {
+            const found = categories.find(c => c.id === parsed.categoryId);
+            if (found) {
+              targetCatId = found.id;
+              targetCatName = `${found.icon} ${found.name}`;
+            }
           }
 
-          setCardForm(prev => ({
-            ...prev,
-            title: parsed.title || '',
+          const newCard = {
+            id: 'c_' + Date.now(),
             categoryId: targetCatId,
+            title: parsed.title || 'Новый вопрос',
             questionEn: parsed.questionEn || '',
             questionRu: parsed.questionRu || '',
             answer: parsed.answer || '',
             explanation: parsed.explanation || '',
-            tags: Array.isArray(parsed.tags) ? parsed.tags.join(', ') : ''
-          }));
-          setAiStatus(statusMsg);
+            tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+            image: base64DataUrl
+          };
+
+          setCards(prev => [newCard, ...prev]);
+          setActiveCat(targetCatId);
+          setActiveTab('cards');
+          setSearch('');
+          setShowAddCard(false);
+          showToastMsg('ok', `✅ Сохранено в «${targetCatName}»: ${newCard.title}`, 5000);
         } catch (err) {
-          setAiStatus('Ошибка ИИ: ' + err.message);
+          showToastMsg('err', '❌ Ошибка ИИ: ' + err.message, 6000);
         } finally {
           setAiLoading(false);
         }
@@ -398,7 +415,6 @@ eBGP vs iBGP:
         setActiveCat(cardForm.categoryId);
         setActiveTab('cards');
         setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
-        setAiStatus('');
         setShowAddCard(false);
       };
 
@@ -509,7 +525,7 @@ eBGP vs iBGP:
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
                   {search ? `Результаты поиска: «${search}»` : `${currentCatObj?.icon || ''} ${currentCatObj?.name || ''}`}
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">Нажми <kbd className="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> в любом месте — ИИ сам даст название, выберет или создаст раздел</p>
+                <p className="text-xs text-slate-400 mt-1">Авторежим: просто нажми <kbd className="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> — ИИ сам разберёт и сохранит скрин</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -518,12 +534,16 @@ eBGP vs iBGP:
                 >
                   + Теория
                 </button>
-                <button
-                  onClick={() => { setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null }); setAiStatus(''); setShowAddCard(true); }}
-                  className="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-medium transition"
-                >
-                  + Вопрос / Скрин
-                </button>
+                <label className="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-medium transition cursor-pointer">
+                  ⚡ Загрузить скрин (Авто)
+                  <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                    const f = e.target.files[0];
+                    if (!f) return;
+                    const comp = await compressImage(f);
+                    if (apiKey) autoProcessScreenshot(comp);
+                    else { setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: comp }); setShowAddCard(true); }
+                  }} />
+                </label>
               </div>
             </header>
 
@@ -578,7 +598,7 @@ eBGP vs iBGP:
                 )
               ) : (
                 filteredCards.length === 0 ? (
-                  <div className="text-center py-16 text-slate-500">Вопросов пока нет. Вставь скриншот через Ctrl+V или нажми «+ Вопрос / Скрин».</div>
+                  <div className="text-center py-16 text-slate-500">Вопросов пока нет. Просто нажми Ctrl+V со скриншотом — ИИ всё заполнит и сохранит сам.</div>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {filteredCards.map(card => {
@@ -638,13 +658,24 @@ eBGP vs iBGP:
             </div>
           </main>
 
+          {/* Toast notification */}
+          {toast && (
+            <div className={`fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium ${
+              toast.type === 'loading' ? 'bg-slate-900 border-sky-500/50 text-sky-300' :
+              toast.type === 'ok' ? 'bg-emerald-950 border-emerald-500/50 text-emerald-200' :
+              'bg-rose-950 border-rose-500/50 text-rose-200'
+            }`}>
+              {toast.text}
+            </div>
+          )}
+
           {/* Modal: Settings */}
           {showSettings && (
             <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
               <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4">
                 <h3 className="text-lg font-bold text-white">Настройки Gemini AI</h3>
                 <p className="text-xs text-slate-400">
-                  Вставь бесплатный API-ключ из <b>Google AI Studio (aistudio.google.com)</b>, чтобы сайт сам распознавал скриншоты по Ctrl+V, давал им названия, подбирал разделы и генерировал конспекты.
+                  Вставь бесплатный API-ключ из <b>Google AI Studio (aistudio.google.com)</b>. После этого при нажатии Ctrl+V сайт будет сам разбирать и сохранять скриншоты.
                 </p>
                 <input
                   type="password"
@@ -700,46 +731,24 @@ eBGP vs iBGP:
             </div>
           )}
 
-          {/* Modal: Add Card */}
+          {/* Modal: Manual Add Card (fallback if no API key) */}
           {showAddCard && (
             <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 overflow-y-auto">
               <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-6 space-y-3 my-8">
-                <h3 className="text-lg font-bold text-white">Добавить вопрос / скриншот</h3>
-                {aiStatus && <div className="text-xs px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sky-300">{aiStatus}</div>}
-
-                <div className="flex items-center gap-3">
-                  <select value={cardForm.categoryId} onChange={e => setCardForm({ ...cardForm, categoryId: e.target.value })} className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
-                    {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
-                  </select>
-                  <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200 cursor-pointer">
-                    📷 Загрузить скрин
-                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
-                      const f = e.target.files[0];
-                      if (!f) return;
-                      const comp = await compressImage(f);
-                      setCardForm(prev => ({ ...prev, image: comp }));
-                      if (apiKey) analyzeScreenshotWithAI(comp);
-                    }} />
-                  </label>
-                </div>
-
-                {cardForm.image && (
-                  <div className="relative">
-                    <img src={cardForm.image} className="max-h-40 mx-auto rounded-lg border border-slate-800" />
-                    <button onClick={() => setCardForm({ ...cardForm, image: null })} className="absolute top-1 right-1 bg-slate-900/80 px-2 py-0.5 rounded text-xs text-rose-400">✕</button>
-                  </div>
-                )}
-
-                <input value={cardForm.title} onChange={e => setCardForm({ ...cardForm, title: e.target.value })} placeholder="Название карточки (ИИ заполнит сам)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 font-medium" />
+                <h3 className="text-lg font-bold text-white">Добавить вопрос вручную</h3>
+                <select value={cardForm.categoryId} onChange={e => setCardForm({ ...cardForm, categoryId: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+                </select>
+                {cardForm.image && <img src={cardForm.image} className="max-h-40 mx-auto rounded-lg border border-slate-800" />}
+                <input value={cardForm.title} onChange={e => setCardForm({ ...cardForm, title: e.target.value })} placeholder="Название карточки" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 font-medium" />
                 <textarea rows={2} value={cardForm.questionEn} onChange={e => setCardForm({ ...cardForm, questionEn: e.target.value })} placeholder="Вопрос (EN)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
                 <textarea rows={2} value={cardForm.questionRu} onChange={e => setCardForm({ ...cardForm, questionRu: e.target.value })} placeholder="Перевод вопроса (RU)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
                 <textarea rows={2} value={cardForm.answer} onChange={e => setCardForm({ ...cardForm, answer: e.target.value })} placeholder="Правильный ответ" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-300" />
                 <textarea rows={3} value={cardForm.explanation} onChange={e => setCardForm({ ...cardForm, explanation: e.target.value })} placeholder="Пояснение" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
-                <input value={cardForm.tags} onChange={e => setCardForm({ ...cardForm, tags: e.target.value })} placeholder="Теги через запятую (например: WLC, FlexConnect)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
-
+                <input value={cardForm.tags} onChange={e => setCardForm({ ...cardForm, tags: e.target.value })} placeholder="Теги через запятую" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
                 <div className="flex justify-end gap-2 pt-2">
                   <button onClick={() => setShowAddCard(false)} className="px-3 py-2 text-sm text-slate-400">Отмена</button>
-                  <button disabled={aiLoading} onClick={handleSaveCard} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Сохранить</button>
+                  <button onClick={handleSaveCard} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Сохранить</button>
                 </div>
               </div>
             </div>
@@ -756,9 +765,6 @@ eBGP vs iBGP:
     }
 
     ReactDOM.createRoot(document.getElementById('root')).render(<App />);
-  </script>
-</body>
-</html>
   </script>
 </body>
 </html>
