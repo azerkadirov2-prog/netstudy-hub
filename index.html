@@ -288,7 +288,7 @@ eBGP vs iBGP:
   "explanation": "краткое и понятное объяснение почему этот ответ верный и почему остальные не подходят",
   "tags": ["тег1", "тег2"]
 }`;
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -323,7 +323,7 @@ eBGP vs iBGP:
         setAiLoading(true);
         try {
           const prompt = `Напиши структурированный учебный конспект-шпаргалку на русском языке по теме "${topic}" для подготовки к CCNA / системному администрированию. Используй списки (•), чёткие определения, команды CLI если уместно. Без лишней воды.`;
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
