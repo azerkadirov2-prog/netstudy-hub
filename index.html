@@ -20,7 +20,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useRef } = React;
+    const { useState, useEffect } = React;
 
     const DEFAULT_CATEGORIES = [
       { id: 'wireless', name: 'Wireless & WLC', icon: '📡', color: 'sky' },
@@ -118,6 +118,7 @@ eBGP vs iBGP:
       {
         id: 'c1',
         categoryId: 'switching',
+        title: 'Преимущества VTP',
         questionEn: 'What are two benefits of using VTP in a switching environment? (Choose two.)',
         questionRu: 'Каковы два преимущества использования VTP в коммутируемой среде?',
         answer: 'C. It maintains VLAN consistency across a switched network.\nE. It allows VLAN information to be automatically propagated throughout the switching environment.',
@@ -128,6 +129,7 @@ eBGP vs iBGP:
       {
         id: 'c2',
         categoryId: 'routing',
+        title: 'Соседство eBGP',
         questionEn: 'Which two statements about eBGP neighbor relationships are true? (Choose two)',
         questionRu: 'Какие два утверждения об отношениях соседства eBGP верны?',
         answer: 'A. The two devices must reside in different autonomous systems.\nB. Neighbors must be specifically declared in the configuration of each device.',
@@ -138,6 +140,7 @@ eBGP vs iBGP:
       {
         id: 'c3',
         categoryId: 'routing',
+        title: 'Разгрузка MPLS через Longest Prefix Match',
         questionEn: 'How does the engineer inexpensively update the data center to avoid saturation of the primary MPLS circuit by backup traffic?',
         questionRu: 'Как недорого разгрузить основной MPLS-канал от трафика бэкапов при наличии резервного канала?',
         answer: 'D. Advertise a more specific route for the backup traffic via the secondary circuit.',
@@ -148,6 +151,7 @@ eBGP vs iBGP:
       {
         id: 'c4',
         categoryId: 'wireless',
+        title: 'Локальная коммутация в филиалах (FlexConnect)',
         questionEn: 'Requirement for a single WLAN in branch offices to process client data traffic without sending it to the WLC.',
         questionRu: 'Требование для одного WLAN в филиалах: обрабатывать клиентский трафик локально без отправки на WLC.',
         answer: 'Enable FlexConnect Local Switching (Advanced → FlexConnect).',
@@ -158,6 +162,7 @@ eBGP vs iBGP:
       {
         id: 'c5',
         categoryId: 'wireless',
+        title: 'Агрегация портов на WLC (LAG)',
         questionEn: 'Which feature on a WLC allows it to bundle its distribution system ports into one 802.3ad group?',
         questionRu: 'Какая функция на WLC объединяет порты распределительной системы в одну группу 802.3ad?',
         answer: 'C. LAG (Link Aggregation)',
@@ -168,6 +173,7 @@ eBGP vs iBGP:
       {
         id: 'c6',
         categoryId: 'wireless',
+        title: 'Режим порта свитча для Lightweight AP',
         questionEn: 'Which interface mode must be configured to connect lightweight APs in a centralized architecture?',
         questionRu: 'Какой режим порта свитча нужен для подключения Lightweight AP в централизованной архитектуре?',
         answer: 'D. access',
@@ -178,6 +184,7 @@ eBGP vs iBGP:
       {
         id: 'c7',
         categoryId: 'security',
+        title: 'Преимущества TACACS+',
         questionEn: 'Which three options are benefits of using TACACS+ on a device? (Choose three)',
         questionRu: 'Какие три преимущества даёт использование TACACS+?',
         answer: 'C. device-administration packets are encrypted in their entirety.\nE. It allows users to be authenticated against a remote server.\nF. It supports access-level authorization for commands.',
@@ -188,6 +195,7 @@ eBGP vs iBGP:
       {
         id: 'c8',
         categoryId: 'wireless',
+        title: 'Безопасность WPA3 (SAE)',
         questionEn: 'What does WPA3 provide in wireless networking?',
         questionRu: 'Что обеспечивает стандарт WPA3 в беспроводных сетях?',
         answer: 'B. safeguards against brute force attacks with SAE',
@@ -223,24 +231,22 @@ eBGP vs iBGP:
       const [apiKey, setApiKey] = useState(() => localStorage.getItem('nsh_apikey') || '');
 
       const [activeCat, setActiveCat] = useState(categories[0]?.id || 'wireless');
-      const [activeTab, setActiveTab] = useState('theory'); // 'theory' | 'cards'
+      const [activeTab, setActiveTab] = useState('theory');
       const [search, setSearch] = useState('');
       const [quizMode, setQuizMode] = useState(false);
       const [revealed, setRevealed] = useState({});
       const [zoomImg, setZoomImg] = useState(null);
 
-      // Modals
       const [showSettings, setShowSettings] = useState(false);
       const [showAddCat, setShowAddCat] = useState(false);
       const [showAddTheory, setShowAddTheory] = useState(false);
       const [showAddCard, setShowAddCard] = useState(false);
 
-      // Form states
       const [newCatName, setNewCatName] = useState('');
       const [newCatIcon, setNewCatIcon] = useState('📘');
 
       const [theoryForm, setTheoryForm] = useState({ title: '', content: '', categoryId: activeCat });
-      const [cardForm, setCardForm] = useState({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
+      const [cardForm, setCardForm] = useState({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
       const [aiLoading, setAiLoading] = useState(false);
       const [aiStatus, setAiStatus] = useState('');
 
@@ -258,7 +264,7 @@ eBGP vs iBGP:
             if (item.type.startsWith('image/')) {
               const file = item.getAsFile();
               const compressed = await compressImage(file);
-              setCardForm(prev => ({ ...prev, image: compressed, categoryId: activeCat }));
+              setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: compressed });
               setShowAddCard(true);
               if (apiKey) analyzeScreenshotWithAI(compressed);
               break;
@@ -275,14 +281,17 @@ eBGP vs iBGP:
           return;
         }
         setAiLoading(true);
-        setAiStatus('ИИ анализирует скриншот...');
+        setAiStatus('ИИ анализирует скриншот, подбирает название и раздел...');
         try {
           const base64 = base64DataUrl.split(',')[1];
-          const catList = categories.map(c => `${c.id} (${c.name})`).join(', ');
-          const prompt = `Ты сетевой инженер-преподаватель CCNA. Распознай вопрос на скриншоте и верни СТРОГО валидный JSON без markdown-обёртки:
+          const catList = categories.map(c => `"${c.id}" (${c.name})`).join(', ');
+          const prompt = `Ты сетевой инженер-преподаватель CCNA и IT. Распознай вопрос на скриншоте и верни СТРОГО валидный JSON без markdown-обёртки:
 {
-  "categoryId": "выбери один id из: ${catList}",
-  "questionEn": "оригинал вопроса на английском",
+  "title": "короткое понятное название карточки на русском (3-6 слов)",
+  "categoryId": "выбери id из существующих: [${catList}]. Если ни один раздел не подходит по смыслу, верни строго строку NEW",
+  "newCategoryName": "если categoryId == NEW, придумай короткое название нового раздела (например, Linux & Docker или IPv6), иначе пустая строка",
+  "newCategoryIcon": "если categoryId == NEW, один подходящий эмодзи (например, 🐧 или 🔥), иначе пустая строка",
+  "questionEn": "оригинал вопроса на английском (или русском, если на скрине русский)",
   "questionRu": "перевод вопроса на русский",
   "answer": "правильный вариант(ы) ответа",
   "explanation": "краткое и понятное объяснение почему этот ответ верный и почему остальные не подходят",
@@ -300,16 +309,41 @@ eBGP vs iBGP:
           let text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
           text = text.replace(/```json|```/g, '').trim();
           const parsed = JSON.parse(text);
+
+          let targetCatId = activeCat;
+          let statusMsg = 'Готово! Проверь и нажми «Сохранить».';
+
+          if (parsed.categoryId === 'NEW' && parsed.newCategoryName?.trim()) {
+            const existing = categories.find(c => c.name.toLowerCase() === parsed.newCategoryName.trim().toLowerCase());
+            if (existing) {
+              targetCatId = existing.id;
+            } else {
+              const newId = 'cat_' + Date.now();
+              const newCat = {
+                id: newId,
+                name: parsed.newCategoryName.trim(),
+                icon: parsed.newCategoryIcon?.trim() || '📘',
+                color: 'sky'
+              };
+              setCategories(prev => [...prev, newCat]);
+              targetCatId = newId;
+              statusMsg = `Создан новый раздел «${newCat.icon} ${newCat.name}»! Проверь и нажми «Сохранить».`;
+            }
+          } else if (categories.some(c => c.id === parsed.categoryId)) {
+            targetCatId = parsed.categoryId;
+          }
+
           setCardForm(prev => ({
             ...prev,
-            categoryId: categories.some(c => c.id === parsed.categoryId) ? parsed.categoryId : prev.categoryId,
+            title: parsed.title || '',
+            categoryId: targetCatId,
             questionEn: parsed.questionEn || '',
             questionRu: parsed.questionRu || '',
             answer: parsed.answer || '',
             explanation: parsed.explanation || '',
             tags: Array.isArray(parsed.tags) ? parsed.tags.join(', ') : ''
           }));
-          setAiStatus('Готово! Проверь и нажми «Сохранить».');
+          setAiStatus(statusMsg);
         } catch (err) {
           setAiStatus('Ошибка ИИ: ' + err.message);
         } finally {
@@ -351,15 +385,19 @@ eBGP vs iBGP:
       const handleSaveTheory = () => {
         if (!theoryForm.title.trim() || !theoryForm.content.trim()) return;
         setTheory([{ id: 't_' + Date.now(), ...theoryForm, learned: false }, ...theory]);
+        setActiveCat(theoryForm.categoryId);
+        setActiveTab('theory');
         setTheoryForm({ title: '', content: '', categoryId: activeCat });
         setShowAddTheory(false);
       };
 
       const handleSaveCard = () => {
-        if (!cardForm.questionEn.trim() && !cardForm.questionRu.trim()) return;
+        if (!cardForm.questionEn.trim() && !cardForm.questionRu.trim() && !cardForm.title.trim()) return;
         const tagsArr = cardForm.tags.split(',').map(t => t.trim()).filter(Boolean);
         setCards([{ id: 'c_' + Date.now(), ...cardForm, tags: tagsArr }, ...cards]);
-        setCardForm({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
+        setActiveCat(cardForm.categoryId);
+        setActiveTab('cards');
+        setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
         setAiStatus('');
         setShowAddCard(false);
       };
@@ -395,7 +433,8 @@ eBGP vs iBGP:
 
       const filteredCards = cards.filter(c =>
         (search ? true : c.categoryId === activeCat) &&
-        (c.questionEn.toLowerCase().includes(search.toLowerCase()) ||
+        ((c.title || '').toLowerCase().includes(search.toLowerCase()) ||
+         c.questionEn.toLowerCase().includes(search.toLowerCase()) ||
          c.questionRu.toLowerCase().includes(search.toLowerCase()) ||
          c.answer.toLowerCase().includes(search.toLowerCase()) ||
          (c.tags || []).some(tg => tg.toLowerCase().includes(search.toLowerCase())))
@@ -465,13 +504,12 @@ eBGP vs iBGP:
 
           {/* Main */}
           <main className="flex-1 flex flex-col min-w-0">
-            {/* Header */}
             <header className="p-4 md:p-6 border-b border-slate-800 bg-slate-900/50 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
                   {search ? `Результаты поиска: «${search}»` : `${currentCatObj?.icon || ''} ${currentCatObj?.name || ''}`}
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">Подсказка: нажми <kbd className="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> в любом месте, чтобы вставить скриншот вопроса</p>
+                <p className="text-xs text-slate-400 mt-1">Нажми <kbd className="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> в любом месте — ИИ сам даст название, выберет или создаст раздел</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -481,7 +519,7 @@ eBGP vs iBGP:
                   + Теория
                 </button>
                 <button
-                  onClick={() => { setCardForm({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null }); setAiStatus(''); setShowAddCard(true); }}
+                  onClick={() => { setCardForm({ title: '', questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null }); setAiStatus(''); setShowAddCard(true); }}
                   className="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-medium transition"
                 >
                   + Вопрос / Скрин
@@ -489,7 +527,6 @@ eBGP vs iBGP:
               </div>
             </header>
 
-            {/* Tabs */}
             <div className="px-4 md:px-6 pt-4 flex items-center justify-between border-b border-slate-800">
               <div className="flex gap-4">
                 <button
@@ -513,7 +550,6 @@ eBGP vs iBGP:
               )}
             </div>
 
-            {/* Content */}
             <div className="p-4 md:p-6 flex-1 overflow-y-auto space-y-4">
               {activeTab === 'theory' ? (
                 filteredTheory.length === 0 ? (
@@ -551,10 +587,13 @@ eBGP vs iBGP:
                         <div key={card.id} className="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
                           <div className="space-y-3">
                             <div className="flex justify-between items-start gap-2">
-                              <div className="flex flex-wrap gap-1.5">
-                                {(card.tags || []).map((tg, i) => (
-                                  <span key={i} className="px-2 py-0.5 bg-slate-800 text-sky-400 rounded text-xs">#{tg}</span>
-                                ))}
+                              <div className="space-y-1.5">
+                                {card.title && <h3 className="text-base font-semibold text-sky-300">{card.title}</h3>}
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(card.tags || []).map((tg, i) => (
+                                    <span key={i} className="px-2 py-0.5 bg-slate-800 text-sky-400 rounded text-xs">#{tg}</span>
+                                  ))}
+                                </div>
                               </div>
                               <button onClick={() => { if (confirm('Удалить карточку?')) setCards(cards.filter(c => c.id !== card.id)); }} className="text-slate-500 hover:text-rose-400 text-xs">🗑️</button>
                             </div>
@@ -605,7 +644,7 @@ eBGP vs iBGP:
               <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4">
                 <h3 className="text-lg font-bold text-white">Настройки Gemini AI</h3>
                 <p className="text-xs text-slate-400">
-                  Вставь бесплатный API-ключ из <b>Google AI Studio (aistudio.google.com)</b>, чтобы сайт сам распознавал скриншоты по Ctrl+V и генерировал конспекты. Ключ хранится только локально в твоём браузере.
+                  Вставь бесплатный API-ключ из <b>Google AI Studio (aistudio.google.com)</b>, чтобы сайт сам распознавал скриншоты по Ctrl+V, давал им названия, подбирал разделы и генерировал конспекты.
                 </p>
                 <input
                   type="password"
@@ -691,6 +730,7 @@ eBGP vs iBGP:
                   </div>
                 )}
 
+                <input value={cardForm.title} onChange={e => setCardForm({ ...cardForm, title: e.target.value })} placeholder="Название карточки (ИИ заполнит сам)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-sky-300 font-medium" />
                 <textarea rows={2} value={cardForm.questionEn} onChange={e => setCardForm({ ...cardForm, questionEn: e.target.value })} placeholder="Вопрос (EN)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
                 <textarea rows={2} value={cardForm.questionRu} onChange={e => setCardForm({ ...cardForm, questionRu: e.target.value })} placeholder="Перевод вопроса (RU)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
                 <textarea rows={2} value={cardForm.answer} onChange={e => setCardForm({ ...cardForm, answer: e.target.value })} placeholder="Правильный ответ" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-300" />
@@ -716,6 +756,9 @@ eBGP vs iBGP:
     }
 
     ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
   </script>
 </body>
 </html>
