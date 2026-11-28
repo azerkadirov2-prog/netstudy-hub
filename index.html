@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetStudy Hub — Конспект CCNA & IT</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { background-color: #0b1120; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    pre { white-space: pre-wrap; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const DEFAULT_CATEGORIES = [
+      { id: 'wireless', name: 'Wireless & WLC', icon: '📡', color: 'sky' },
+      { id: 'routing', name: 'Routing & BGP', icon: '🌐', color: 'emerald' },
+      { id: 'switching', name: 'Switching & VLANs', icon: '🔀', color: 'indigo' },
+      { id: 'security', name: 'Security & VPN', icon: '🛡️', color: 'rose' },
+      { id: 'sdn', name: 'SDN & Automation', icon: '🤖', color: 'violet' },
+      { id: 'services', name: 'IP Services & Troubleshooting', icon: '🔧', color: 'amber' },
+      { id: 'winserver', name: 'Windows Server & AD', icon: '🪟', color: 'blue' }
+    ];
+
+    const DEFAULT_THEORY = [
+      {
+        id: 't1',
+        categoryId: 'wireless',
+        title: 'Режимы точек доступа Cisco AP (Local, FlexConnect, OfficeExtend и др.)',
+        learned: false,
+        content: `• Local Mode (по умолчанию): обычная раздача Wi-Fi, весь трафик идёт в CAPWAP-туннеле на WLC. Порт свитча — ACCESS. В паузах сканирует другие каналы на шум.
+• FlexConnect: для филиалов через WAN. При включении FlexConnect Local Switching трафик сбрасывается локально (порт свитча — TRUNK). Поддерживает indoor и outdoor AP.
+• OfficeExtend (OEAP): корпоративный Wi-Fi дома у сотрудника (только indoor AP со встроенными антеннами, за домашним NAT, весь трафик в DTLS-туннеле, есть Personal SSID).
+• Monitor: только приём (WIDS/WIPS, RFID), клиентов не обслуживает.
+• Sniffer: перехватывает 802.11 кадры и шлёт на ПК в Wireshark.
+• Bridge / Mesh: радиомосты между зданиями.
+• Rogue Detector: радио отключено, слушает проводной Trunk для поиска чужих AP в розетках.`
+      },
+      {
+        id: 't2',
+        categoryId: 'wireless',
+        title: 'Безопасность Wi-Fi: WPA2 vs WPA3, Personal vs Enterprise, LAG на WLC',
+        learned: false,
+        content: `• WPA-Personal: общий пароль (PSK / ASCII 8-63 символа или HEX 64). RADIUS не нужен.
+• WPA-Enterprise: 802.1X + сервер RADIUS (индивидуальные учётки/сертификаты).
+• WPA3-Personal: заменил 4-way handshake на SAE (Dragonfly) — защита от офлайн-брутфорса + Forward Secrecy. PMF (802.11w) строго обязателен. Для открытых сетей — OWE.
+• Captive Portal (Hotspot): L2 Security = None, L3 Security = Web Policy. Клиент получает IP, сидит в WEBAUTH_REQD до входа на веб-страницу.
+• LAG (802.3ad) на WLC: объединяет ВСЕ порты распределительной системы в 1 логический канал. На свитче обязательно статический mode ON (WLC не шлёт LACP/PAgP). Требует перезагрузки WLC.`
+      },
+      {
+        id: 't3',
+        categoryId: 'routing',
+        title: 'Алгоритм выбора маршрута и eBGP vs iBGP',
+        learned: false,
+        content: `Порядок выбора маршрута маршрутизатором:
+1. Longest Prefix Match (самая длинная маска, например /24 победит /16 — используется для Traffic Engineering).
+2. Lowest Administrative Distance (Connected 0 > Static 1 > eBGP 20 > EIGRP 90 > OSPF 110 > iBGP 200).
+3. Lowest Metric (внутри одного протокола).
+
+eBGP vs iBGP:
+• eBGP: соседи в РАЗНЫХ автономных системах (AS), AD = 20, TTL по умолчанию = 1.
+• iBGP: соседи в ОДНОЙ AS, AD = 200.
+• Соседство в BGP строится поверх TCP порт 179 (Unicast) и ВСЕГДА прописывается вручную: neighbor <IP> remote-as <ASN>.
+• Если таймеры Hold Time не совпадают, сессия НЕ падает — согласуется меньшее значение.`
+      },
+      {
+        id: 't4',
+        categoryId: 'switching',
+        title: 'VTP (VLAN Trunking Protocol)',
+        learned: false,
+        content: `VTP синхронизирует базу данных VLAN (vlan.dat) через транки внутри одного VTP-домена (поддерживает консистентность и автораспространение). НЕ тегирует кадры (это 802.1Q) и НЕ назначает порты в VLAN.
+Режимы:
+• Server (по умолчанию): создаёт/удаляет VLAN, рассылает и принимает обновления.
+• Client: не может менять VLAN локально, только слушает Server.
+• Transparent: игнорирует чужие обновления, но пересылает их транзитом (v2). Перевод в Transparent сбрасывает Configuration Revision в 0.`
+      },
+      {
+        id: 't5',
+        categoryId: 'security',
+        title: 'AAA: TACACS+ vs RADIUS',
+        learned: false,
+        content: `• TACACS+ (Cisco proprietary): TCP порт 49. Шифрует ВЕСЬ пакет целиком. Разделяет Authentication, Authorization и Accounting. Поддерживает авторизацию отдельных CLI-команд. Применяется для Device Administration (SSH/Console).
+• RADIUS (Open standard): UDP порты 1812/1813. Шифрует ТОЛЬКО пароль. Объединяет AuthN и AuthZ. Применяется для Network Access (Wi-Fi 802.1X, VPN).`
+      },
+      {
+        id: 't6',
+        categoryId: 'services',
+        title: 'Out-of-Band (OOB) vs In-Band Management и 6 шагов траблшутинга',
+        learned: false,
+        content: `• OOB (Console, AUX, выделенный Mgmt): физически отдельный канал. Нужен, когда устройство перестало пересылать пакеты (упала сеть) или требуется доступ к загрузчику ROMMON.
+• In-Band (SSH, HTTPS, SNMP): через рабочую сеть. Подходит для одновременного доступа систем мониторинга и удалённых админов.
+• Эскалация: выполняется, когда не хватает прав/полномочий (proper permissions/authority) или компетенций для решения проблемы.`
+      },
+      {
+        id: 't7',
+        categoryId: 'winserver',
+        title: 'GPO App Deployment: MSI vs EXE, Assigned vs Published',
+        learned: false,
+        content: `• *.msi: стандартизированный пакет Windows Installer, нативно поддерживается GPO, единые ключи тихой установки (/qn), встроенный откат (Rollback).
+• *.exe: произвольный установщик, напрямую через GPO Software Installation не ставится (нужны Startup/Logon скрипты cmd/PowerShell с ключами вроде /silent).
+• GPO путь: Software Settings → Software installation. Файл должен лежать на общей шаре (UNC-путь \\\\Server\\Share\\app.msi) с правами Read.
+• Assigned (Назначено): принудительно. Доступно для Компьютеров (ставится при перезагрузке) и Пользователей (ставится при клике на ярлык).
+• Published (Опубликовано): добровольно (через Панель управления). Доступно ТОЛЬКО для Пользователей.`
+      }
+    ];
+
+    const DEFAULT_CARDS = [
+      {
+        id: 'c1',
+        categoryId: 'switching',
+        questionEn: 'What are two benefits of using VTP in a switching environment? (Choose two.)',
+        questionRu: 'Каковы два преимущества использования VTP в коммутируемой среде?',
+        answer: 'C. It maintains VLAN consistency across a switched network.\nE. It allows VLAN information to be automatically propagated throughout the switching environment.',
+        explanation: 'VTP синхронизирует базу VLAN между свитчами в одном домене. Тегирование кадров — это 802.1Q, а назначение портов в VLAN всегда делается вручную.',
+        tags: ['VTP', 'VLAN', 'L2'],
+        image: null
+      },
+      {
+        id: 'c2',
+        categoryId: 'routing',
+        questionEn: 'Which two statements about eBGP neighbor relationships are true? (Choose two)',
+        questionRu: 'Какие два утверждения об отношениях соседства eBGP верны?',
+        answer: 'A. The two devices must reside in different autonomous systems.\nB. Neighbors must be specifically declared in the configuration of each device.',
+        explanation: 'eBGP строится между разными AS, соседи всегда прописываются вручную командой neighbor (работает по TCP 179 Unicast). Таймеры Hold Time согласуются по меньшему значению.',
+        tags: ['eBGP', 'BGP', 'Routing'],
+        image: null
+      },
+      {
+        id: 'c3',
+        categoryId: 'routing',
+        questionEn: 'How does the engineer inexpensively update the data center to avoid saturation of the primary MPLS circuit by backup traffic?',
+        questionRu: 'Как недорого разгрузить основной MPLS-канал от трафика бэкапов при наличии резервного канала?',
+        answer: 'D. Advertise a more specific route for the backup traffic via the secondary circuit.',
+        explanation: 'Правило Longest Prefix Match: анонсируем более узкую подсеть бэкапов (например /24) через резервный канал, и трафик бэкапов уйдёт туда без покупки нового канала.',
+        tags: ['Longest Prefix Match', 'MPLS', 'Traffic Engineering'],
+        image: null
+      },
+      {
+        id: 'c4',
+        categoryId: 'wireless',
+        questionEn: 'Requirement for a single WLAN in branch offices to process client data traffic without sending it to the WLC.',
+        questionRu: 'Требование для одного WLAN в филиалах: обрабатывать клиентский трафик локально без отправки на WLC.',
+        answer: 'Enable FlexConnect Local Switching (Advanced → FlexConnect).',
+        explanation: 'В режиме FlexConnect Local Switching точка доступа сама сбрасывает трафик в локальный свитч филиала (порт AP должен быть Trunk).',
+        tags: ['WLC', 'FlexConnect', 'Wireless'],
+        image: null
+      },
+      {
+        id: 'c5',
+        categoryId: 'wireless',
+        questionEn: 'Which feature on a WLC allows it to bundle its distribution system ports into one 802.3ad group?',
+        questionRu: 'Какая функция на WLC объединяет порты распределительной системы в одну группу 802.3ad?',
+        answer: 'C. LAG (Link Aggregation)',
+        explanation: 'LAG объединяет все порты WLC в один логический канал. На свитче настраивается mode on.',
+        tags: ['WLC', 'LAG', '802.3ad'],
+        image: null
+      },
+      {
+        id: 'c6',
+        categoryId: 'wireless',
+        questionEn: 'Which interface mode must be configured to connect lightweight APs in a centralized architecture?',
+        questionRu: 'Какой режим порта свитча нужен для подключения Lightweight AP в централизованной архитектуре?',
+        answer: 'D. access',
+        explanation: 'В централизованной архитектуре (Local Mode) весь трафик всех WLAN идёт внутри одного CAPWAP-туннеля, поэтому точке нужен только один VLAN (порт access).',
+        tags: ['Lightweight AP', 'CAPWAP', 'Access'],
+        image: null
+      },
+      {
+        id: 'c7',
+        categoryId: 'security',
+        questionEn: 'Which three options are benefits of using TACACS+ on a device? (Choose three)',
+        questionRu: 'Какие три преимущества даёт использование TACACS+?',
+        answer: 'C. device-administration packets are encrypted in their entirety.\nE. It allows users to be authenticated against a remote server.\nF. It supports access-level authorization for commands.',
+        explanation: 'TACACS+ (TCP 49) шифрует весь пакет целиком, использует удалённый AAA-сервер и позволяет контролировать каждую CLI-команду.',
+        tags: ['TACACS+', 'AAA', 'Security'],
+        image: null
+      },
+      {
+        id: 'c8',
+        categoryId: 'wireless',
+        questionEn: 'What does WPA3 provide in wireless networking?',
+        questionRu: 'Что обеспечивает стандарт WPA3 в беспроводных сетях?',
+        answer: 'B. safeguards against brute force attacks with SAE',
+        explanation: 'SAE (Simultaneous Authentication of Equals) защищает от офлайн-перебора пароля и даёт Forward Secrecy. PMF в WPA3 обязателен, а не опционален.',
+        tags: ['WPA3', 'SAE', 'Wireless'],
+        image: null
+      }
+    ];
+
+    function compressImage(fileOrBlob, maxWidth = 1000, quality = 0.72) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width, h = img.height;
+            if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(fileOrBlob);
+      });
+    }
+
+    function App() {
+      const [categories, setCategories] = useState(() => JSON.parse(localStorage.getItem('nsh_cats') || 'null') || DEFAULT_CATEGORIES);
+      const [theory, setTheory] = useState(() => JSON.parse(localStorage.getItem('nsh_theory') || 'null') || DEFAULT_THEORY);
+      const [cards, setCards] = useState(() => JSON.parse(localStorage.getItem('nsh_cards') || 'null') || DEFAULT_CARDS);
+      const [apiKey, setApiKey] = useState(() => localStorage.getItem('nsh_apikey') || '');
+
+      const [activeCat, setActiveCat] = useState(categories[0]?.id || 'wireless');
+      const [activeTab, setActiveTab] = useState('theory'); // 'theory' | 'cards'
+      const [search, setSearch] = useState('');
+      const [quizMode, setQuizMode] = useState(false);
+      const [revealed, setRevealed] = useState({});
+      const [zoomImg, setZoomImg] = useState(null);
+
+      // Modals
+      const [showSettings, setShowSettings] = useState(false);
+      const [showAddCat, setShowAddCat] = useState(false);
+      const [showAddTheory, setShowAddTheory] = useState(false);
+      const [showAddCard, setShowAddCard] = useState(false);
+
+      // Form states
+      const [newCatName, setNewCatName] = useState('');
+      const [newCatIcon, setNewCatIcon] = useState('📘');
+
+      const [theoryForm, setTheoryForm] = useState({ title: '', content: '', categoryId: activeCat });
+      const [cardForm, setCardForm] = useState({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
+      const [aiLoading, setAiLoading] = useState(false);
+      const [aiStatus, setAiStatus] = useState('');
+
+      useEffect(() => { localStorage.setItem('nsh_cats', JSON.stringify(categories)); }, [categories]);
+      useEffect(() => { localStorage.setItem('nsh_theory', JSON.stringify(theory)); }, [theory]);
+      useEffect(() => { localStorage.setItem('nsh_cards', JSON.stringify(cards)); }, [cards]);
+      useEffect(() => { localStorage.setItem('nsh_apikey', apiKey); }, [apiKey]);
+
+      // Global Ctrl+V paste for screenshots
+      useEffect(() => {
+        const handlePaste = async (e) => {
+          const items = e.clipboardData?.items;
+          if (!items) return;
+          for (const item of items) {
+            if (item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              const compressed = await compressImage(file);
+              setCardForm(prev => ({ ...prev, image: compressed, categoryId: activeCat }));
+              setShowAddCard(true);
+              if (apiKey) analyzeScreenshotWithAI(compressed);
+              break;
+            }
+          }
+        };
+        window.addEventListener('paste', handlePaste);
+        return () => window.removeEventListener('paste', handlePaste);
+      }, [activeCat, apiKey, categories]);
+
+      async function analyzeScreenshotWithAI(base64DataUrl) {
+        if (!apiKey) {
+          setAiStatus('Укажи Gemini API ключ в Настройках (⚙️), чтобы ИИ сам разбирал скриншоты.');
+          return;
+        }
+        setAiLoading(true);
+        setAiStatus('ИИ анализирует скриншот...');
+        try {
+          const base64 = base64DataUrl.split(',')[1];
+          const catList = categories.map(c => `${c.id} (${c.name})`).join(', ');
+          const prompt = `Ты сетевой инженер-преподаватель CCNA. Распознай вопрос на скриншоте и верни СТРОГО валидный JSON без markdown-обёртки:
+{
+  "categoryId": "выбери один id из: ${catList}",
+  "questionEn": "оригинал вопроса на английском",
+  "questionRu": "перевод вопроса на русский",
+  "answer": "правильный вариант(ы) ответа",
+  "explanation": "краткое и понятное объяснение почему этот ответ верный и почему остальные не подходят",
+  "tags": ["тег1", "тег2"]
+}`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: base64 } }] }]
+            })
+          });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error.message);
+          let text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          text = text.replace(/```json|```/g, '').trim();
+          const parsed = JSON.parse(text);
+          setCardForm(prev => ({
+            ...prev,
+            categoryId: categories.some(c => c.id === parsed.categoryId) ? parsed.categoryId : prev.categoryId,
+            questionEn: parsed.questionEn || '',
+            questionRu: parsed.questionRu || '',
+            answer: parsed.answer || '',
+            explanation: parsed.explanation || '',
+            tags: Array.isArray(parsed.tags) ? parsed.tags.join(', ') : ''
+          }));
+          setAiStatus('Готово! Проверь и нажми «Сохранить».');
+        } catch (err) {
+          setAiStatus('Ошибка ИИ: ' + err.message);
+        } finally {
+          setAiLoading(false);
+        }
+      }
+
+      async function generateTheoryWithAI(topic) {
+        if (!apiKey) { alert('Сначала укажи Gemini API ключ в Настройках (⚙️)'); return; }
+        if (!topic.trim()) return;
+        setAiLoading(true);
+        try {
+          const prompt = `Напиши структурированный учебный конспект-шпаргалку на русском языке по теме "${topic}" для подготовки к CCNA / системному администрированию. Используй списки (•), чёткие определения, команды CLI если уместно. Без лишней воды.`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+          });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error.message);
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          setTheoryForm(prev => ({ ...prev, content: text }));
+        } catch (err) {
+          alert('Ошибка ИИ: ' + err.message);
+        } finally {
+          setAiLoading(false);
+        }
+      }
+
+      const handleAddCategory = () => {
+        if (!newCatName.trim()) return;
+        const id = 'cat_' + Date.now();
+        setCategories([...categories, { id, name: newCatName.trim(), icon: newCatIcon || '📘', color: 'sky' }]);
+        setActiveCat(id);
+        setNewCatName('');
+        setShowAddCat(false);
+      };
+
+      const handleSaveTheory = () => {
+        if (!theoryForm.title.trim() || !theoryForm.content.trim()) return;
+        setTheory([{ id: 't_' + Date.now(), ...theoryForm, learned: false }, ...theory]);
+        setTheoryForm({ title: '', content: '', categoryId: activeCat });
+        setShowAddTheory(false);
+      };
+
+      const handleSaveCard = () => {
+        if (!cardForm.questionEn.trim() && !cardForm.questionRu.trim()) return;
+        const tagsArr = cardForm.tags.split(',').map(t => t.trim()).filter(Boolean);
+        setCards([{ id: 'c_' + Date.now(), ...cardForm, tags: tagsArr }, ...cards]);
+        setCardForm({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null });
+        setAiStatus('');
+        setShowAddCard(false);
+      };
+
+      const exportJSON = () => {
+        const blob = new Blob([JSON.stringify({ categories, theory, cards }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'netstudy-hub-backup.json';
+        a.click();
+      };
+
+      const importJSON = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (data.categories) setCategories(data.categories);
+            if (data.theory) setTheory(data.theory);
+            if (data.cards) setCards(data.cards);
+            alert('База успешно импортирована!');
+          } catch { alert('Ошибка чтения JSON файла'); }
+        };
+        reader.readAsText(file);
+      };
+
+      const filteredTheory = theory.filter(t =>
+        (search ? true : t.categoryId === activeCat) &&
+        (t.title.toLowerCase().includes(search.toLowerCase()) || t.content.toLowerCase().includes(search.toLowerCase()))
+      );
+
+      const filteredCards = cards.filter(c =>
+        (search ? true : c.categoryId === activeCat) &&
+        (c.questionEn.toLowerCase().includes(search.toLowerCase()) ||
+         c.questionRu.toLowerCase().includes(search.toLowerCase()) ||
+         c.answer.toLowerCase().includes(search.toLowerCase()) ||
+         (c.tags || []).some(tg => tg.toLowerCase().includes(search.toLowerCase())))
+      );
+
+      const currentCatObj = categories.find(c => c.id === activeCat);
+
+      return (
+        <div className="min-h-screen flex flex-col md:flex-row">
+          {/* Sidebar */}
+          <aside className="w-full md:w-72 bg-slate-900 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col shrink-0">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h1 className="text-lg font-bold text-sky-400 tracking-tight">NetStudy Hub</h1>
+                <p className="text-xs text-slate-400">CCNA & IT Конспект</p>
+              </div>
+              <button onClick={() => setShowSettings(true)} title="Настройки API" className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">⚙️</button>
+            </div>
+
+            <div className="p-3">
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="🔍 Поиск по всей базе..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <nav className="flex-1 overflow-y-auto px-3 space-y-1">
+              <div className="text-xs font-semibold uppercase text-slate-500 px-2 pt-2 pb-1">Разделы</div>
+              {categories.map(cat => {
+                const countT = theory.filter(t => t.categoryId === cat.id).length;
+                const countC = cards.filter(c => c.categoryId === cat.id).length;
+                const isActive = activeCat === cat.id && !search;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => { setActiveCat(cat.id); setSearch(''); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition ${isActive ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30 font-medium' : 'text-slate-300 hover:bg-slate-800/70'}`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span>{cat.icon}</span>
+                      <span className="truncate">{cat.name}</span>
+                    </span>
+                    <span className="text-xs text-slate-500">{countT}/{countC}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                onClick={() => setShowAddCat(true)}
+                className="w-full mt-2 px-3 py-2 rounded-lg border border-dashed border-slate-700 text-slate-400 hover:text-sky-400 hover:border-sky-500/50 text-sm transition"
+              >
+                + Новый раздел
+              </button>
+            </nav>
+
+            <div className="p-3 border-t border-slate-800 flex gap-2 text-xs">
+              <button onClick={exportJSON} className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300">⬇️ Экспорт</button>
+              <label className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 text-center cursor-pointer">
+                ⬆️ Импорт
+                <input type="file" accept=".json" onChange={importJSON} className="hidden" />
+              </label>
+            </div>
+          </aside>
+
+          {/* Main */}
+          <main className="flex-1 flex flex-col min-w-0">
+            {/* Header */}
+            <header className="p-4 md:p-6 border-b border-slate-800 bg-slate-900/50 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  {search ? `Результаты поиска: «${search}»` : `${currentCatObj?.icon || ''} ${currentCatObj?.name || ''}`}
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">Подсказка: нажми <kbd className="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">Ctrl+V</kbd> в любом месте, чтобы вставить скриншот вопроса</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => { setTheoryForm({ title: '', content: '', categoryId: activeCat }); setShowAddTheory(true); }}
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-medium transition"
+                >
+                  + Теория
+                </button>
+                <button
+                  onClick={() => { setCardForm({ questionEn: '', questionRu: '', answer: '', explanation: '', tags: '', categoryId: activeCat, image: null }); setAiStatus(''); setShowAddCard(true); }}
+                  className="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-medium transition"
+                >
+                  + Вопрос / Скрин
+                </button>
+              </div>
+            </header>
+
+            {/* Tabs */}
+            <div className="px-4 md:px-6 pt-4 flex items-center justify-between border-b border-slate-800">
+              <div className="flex gap-4">
+                <button
+                  onClick={() => setActiveTab('theory')}
+                  className={`pb-3 text-sm font-medium border-b-2 transition ${activeTab === 'theory' ? 'border-sky-400 text-sky-400' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
+                >
+                  📖 Теория и шпаргалки ({filteredTheory.length})
+                </button>
+                <button
+                  onClick={() => setActiveTab('cards')}
+                  className={`pb-3 text-sm font-medium border-b-2 transition ${activeTab === 'cards' ? 'border-sky-400 text-sky-400' : 'border-transparent text-slate-400 hover:text-slate-200'}`}
+                >
+                  📝 Вопросы и скриншоты ({filteredCards.length})
+                </button>
+              </div>
+              {activeTab === 'cards' && (
+                <label className="flex items-center gap-2 text-xs text-slate-300 pb-3 cursor-pointer">
+                  <input type="checkbox" checked={quizMode} onChange={e => { setQuizMode(e.target.checked); setRevealed({}); }} className="accent-sky-500" />
+                  Режим проверки (скрыть ответы)
+                </label>
+              )}
+            </div>
+
+            {/* Content */}
+            <div className="p-4 md:p-6 flex-1 overflow-y-auto space-y-4">
+              {activeTab === 'theory' ? (
+                filteredTheory.length === 0 ? (
+                  <div className="text-center py-16 text-slate-500">В этом разделе пока нет теории. Нажми «+ Теория», чтобы добавить конспект.</div>
+                ) : (
+                  filteredTheory.map(item => (
+                    <article key={item.id} className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                      <div className="flex items-start justify-between gap-4">
+                        <h3 className="text-lg font-semibold text-sky-300">{item.title}</h3>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => setTheory(theory.map(t => t.id === item.id ? { ...t, learned: !t.learned } : t))}
+                            className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${item.learned ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
+                          >
+                            {item.learned ? '✓ Изучено' : 'Отметить изученным'}
+                          </button>
+                          <button
+                            onClick={() => { if (confirm('Удалить статью?')) setTheory(theory.filter(t => t.id !== item.id)); }}
+                            className="p-1 text-slate-500 hover:text-rose-400"
+                          >🗑️</button>
+                        </div>
+                      </div>
+                      <pre className="text-sm text-slate-300 leading-relaxed font-sans">{item.content}</pre>
+                    </article>
+                  ))
+                )
+              ) : (
+                filteredCards.length === 0 ? (
+                  <div className="text-center py-16 text-slate-500">Вопросов пока нет. Вставь скриншот через Ctrl+V или нажми «+ Вопрос / Скрин».</div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {filteredCards.map(card => {
+                      const isHidden = quizMode && !revealed[card.id];
+                      return (
+                        <div key={card.id} className="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">
+                          <div className="space-y-3">
+                            <div className="flex justify-between items-start gap-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {(card.tags || []).map((tg, i) => (
+                                  <span key={i} className="px-2 py-0.5 bg-slate-800 text-sky-400 rounded text-xs">#{tg}</span>
+                                ))}
+                              </div>
+                              <button onClick={() => { if (confirm('Удалить карточку?')) setCards(cards.filter(c => c.id !== card.id)); }} className="text-slate-500 hover:text-rose-400 text-xs">🗑️</button>
+                            </div>
+
+                            {card.image && (
+                              <img
+                                src={card.image}
+                                alt="screenshot"
+                                onClick={() => setZoomImg(card.image)}
+                                className="w-full max-h-48 object-contain bg-slate-950 rounded-lg border border-slate-800 cursor-zoom-in"
+                              />
+                            )}
+
+                            {card.questionEn && <p className="text-sm font-medium text-white">{card.questionEn}</p>}
+                            {card.questionRu && <p className="text-xs text-slate-400 italic">{card.questionRu}</p>}
+                          </div>
+
+                          {isHidden ? (
+                            <button
+                              onClick={() => setRevealed({ ...revealed, [card.id]: true })}
+                              className="w-full py-2.5 bg-sky-600/20 hover:bg-sky-600/30 text-sky-400 border border-sky-500/30 rounded-lg text-sm font-medium"
+                            >
+                              Показать ответ
+                            </button>
+                          ) : (
+                            <div className="space-y-2 pt-3 border-t border-slate-800">
+                              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3">
+                                <div className="text-xs font-semibold text-emerald-400 mb-1">Правильный ответ:</div>
+                                <pre className="text-sm text-emerald-200 font-sans">{card.answer}</pre>
+                              </div>
+                              {card.explanation && (
+                                <p className="text-xs text-slate-300 leading-relaxed">{card.explanation}</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              )}
+            </div>
+          </main>
+
+          {/* Modal: Settings */}
+          {showSettings && (
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+              <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold text-white">Настройки Gemini AI</h3>
+                <p className="text-xs text-slate-400">
+                  Вставь бесплатный API-ключ из <b>Google AI Studio (aistudio.google.com)</b>, чтобы сайт сам распознавал скриншоты по Ctrl+V и генерировал конспекты. Ключ хранится только локально в твоём браузере.
+                </p>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={e => setApiKey(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
+                />
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setShowSettings(false)} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Сохранить</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal: Add Category */}
+          {showAddCat && (
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+              <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-sm w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold text-white">Новый раздел</h3>
+                <div className="flex gap-2">
+                  <input value={newCatIcon} onChange={e => setNewCatIcon(e.target.value)} className="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-center" />
+                  <input value={newCatName} onChange={e => setNewCatName(e.target.value)} placeholder="Название (например, Linux / Docker)" className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setShowAddCat(false)} className="px-3 py-2 text-sm text-slate-400">Отмена</button>
+                  <button onClick={handleAddCategory} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Создать</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal: Add Theory */}
+          {showAddTheory && (
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+              <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-6 space-y-4">
+                <h3 className="text-lg font-bold text-white">Добавить теорию</h3>
+                <select value={theoryForm.categoryId} onChange={e => setTheoryForm({ ...theoryForm, categoryId: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+                </select>
+                <div className="flex gap-2">
+                  <input value={theoryForm.title} onChange={e => setTheoryForm({ ...theoryForm, title: e.target.value })} placeholder="Название темы (например, OSPF типы пакетов)" className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                  <button disabled={aiLoading} onClick={() => generateTheoryWithAI(theoryForm.title)} className="px-3 py-2 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 rounded-lg text-xs text-white font-medium shrink-0">
+                    {aiLoading ? 'Генерация...' : '✨ Написать через ИИ'}
+                  </button>
+                </div>
+                <textarea rows={10} value={theoryForm.content} onChange={e => setTheoryForm({ ...theoryForm, content: e.target.value })} placeholder="Текст конспекта..." className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setShowAddTheory(false)} className="px-3 py-2 text-sm text-slate-400">Отмена</button>
+                  <button onClick={handleSaveTheory} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Сохранить</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal: Add Card */}
+          {showAddCard && (
+            <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50 overflow-y-auto">
+              <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-6 space-y-3 my-8">
+                <h3 className="text-lg font-bold text-white">Добавить вопрос / скриншот</h3>
+                {aiStatus && <div className="text-xs px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sky-300">{aiStatus}</div>}
+
+                <div className="flex items-center gap-3">
+                  <select value={cardForm.categoryId} onChange={e => setCardForm({ ...cardForm, categoryId: e.target.value })} className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                    {categories.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+                  </select>
+                  <label className="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200 cursor-pointer">
+                    📷 Загрузить скрин
+                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                      const f = e.target.files[0];
+                      if (!f) return;
+                      const comp = await compressImage(f);
+                      setCardForm(prev => ({ ...prev, image: comp }));
+                      if (apiKey) analyzeScreenshotWithAI(comp);
+                    }} />
+                  </label>
+                </div>
+
+                {cardForm.image && (
+                  <div className="relative">
+                    <img src={cardForm.image} className="max-h-40 mx-auto rounded-lg border border-slate-800" />
+                    <button onClick={() => setCardForm({ ...cardForm, image: null })} className="absolute top-1 right-1 bg-slate-900/80 px-2 py-0.5 rounded text-xs text-rose-400">✕</button>
+                  </div>
+                )}
+
+                <textarea rows={2} value={cardForm.questionEn} onChange={e => setCardForm({ ...cardForm, questionEn: e.target.value })} placeholder="Вопрос (EN)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                <textarea rows={2} value={cardForm.questionRu} onChange={e => setCardForm({ ...cardForm, questionRu: e.target.value })} placeholder="Перевод вопроса (RU)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                <textarea rows={2} value={cardForm.answer} onChange={e => setCardForm({ ...cardForm, answer: e.target.value })} placeholder="Правильный ответ" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-300" />
+                <textarea rows={3} value={cardForm.explanation} onChange={e => setCardForm({ ...cardForm, explanation: e.target.value })} placeholder="Пояснение" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+                <input value={cardForm.tags} onChange={e => setCardForm({ ...cardForm, tags: e.target.value })} placeholder="Теги через запятую (например: WLC, FlexConnect)" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" />
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button onClick={() => setShowAddCard(false)} className="px-3 py-2 text-sm text-slate-400">Отмена</button>
+                  <button disabled={aiLoading} onClick={handleSaveCard} className="px-4 py-2 bg-sky-600 hover:bg-sky-500 rounded-lg text-sm text-white">Сохранить</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Zoom image */}
+          {zoomImg && (
+            <div onClick={() => setZoomImg(null)} className="fixed inset-0 bg-black/90 flex items-center justify-center p-4 z-50 cursor-zoom-out">
+              <img src={zoomImg} className="max-w-full max-h-full rounded-lg" />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
